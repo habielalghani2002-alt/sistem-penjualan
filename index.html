@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f6b57">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Aplikasi Penjualan</title>
+<style>
+:root{--bg:#f2f5f4;--card:#fff;--ink:#17231f;--mut:#5d6b66;--line:#d8e0dd;--acc:#0f6b57;--bad:#a8321f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+header,main{max-width:1000px;margin:auto;padding:12px 16px}
+h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0 0 10px}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button.p,nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.x{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--mut)}
+input,select{display:block;width:100%;font:inherit;padding:8px;margin-top:3px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut)}
+.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.item{display:grid;grid-template-columns:3fr 1fr 2fr auto;gap:6px;margin-bottom:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}
+.big{font-size:21px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+#faktur{display:none}
+.inv{background:#fff;color:#000;padding:20px;border:1px solid var(--line)}
+.inv .top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ttd{display:flex;justify-content:space-between;margin-top:36px;text-align:center}
+.ttd div{width:40%;padding-top:56px;border-bottom:1px solid #000}
+@media (max-width:600px){
+ input,select{font-size:16px}
+ nav button{flex:1 1 30%}
+ .item{grid-template-columns:1fr 2fr auto;border-bottom:1px solid var(--line);padding-bottom:8px}
+ .item .n{grid-column:1/-1}
+ .inv{padding:12px;font-size:13px}
+ .inv th,.inv td{padding:6px 3px}
+ .inv .r{white-space:normal}
+}
+@media print{
+ header,main{display:none}
+ #faktur{display:block!important;position:static}
+ .noprint{display:none}
+ .inv{border:0;padding:0}
+}
+#faktur.on{display:block;position:fixed;inset:0;overflow:auto;background:var(--bg);padding:16px}
+#faktur>div{max-width:760px;margin:auto}
+</style>
+</head>
+<body>
+<header><h1 id="judul">Aplikasi Penjualan</h1><nav id="nav"></nav></header>
+<main id="main"></main>
+<div id="faktur"></div>
+<script>
+const KEY='penjualan_v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>(n<0?'-':'')+'Rp '+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const iso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const tgl=s=>s.split('-').reverse().join('/');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function contoh(){return{
+ usaha:{nama:'Nama Usaha Anda',alamat:'Alamat usaha',telp:'08xx-xxxx-xxxx'},
+ toko:[{id:'t1',nama:'Toko Contoh Jaya',alamat:'Jl. Contoh No. 1',telp:'0800-0000-0001'}],
+ jual:[{id:'j1',no:'INV-0001',tgl:iso(),toko:'t1',items:[{nama:'Barang contoh A',qty:10,harga:15000},{nama:'Barang contoh B',qty:5,harga:22000}],diskon:0,status:'Lunas'}],
+ biaya:[{id:'b1',tgl:iso(),kategori:'Transportasi',ket:'Contoh: bensin pengiriman',jumlah:50000}]
+}}
+let D;
+try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+D=D||contoh();
+D.toko.forEach(t=>delete t.pemilik);
+function simpan(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('Data tidak bisa disimpan di browser ini. Unduh cadangan di menu Pengaturan.')}}
+
+const sub=j=>j.items.reduce((a,i)=>a+i.qty*i.harga,0);
+const total=j=>sub(j)-j.diskon;
+const namaToko=id=>D.toko.find(t=>t.id===id)?.nama??'(toko dihapus)';
+
+const TAB={ringkasan:'Ringkasan',toko:'Daftar Toko',jual:'Penjualan',biaya:'Pengeluaran',atur:'Pengaturan'};
+let tab='ringkasan',edit=null,bulan=iso().slice(0,7);
+
+function go(t){tab=t;edit=null;render()}
+function render(){
+ $('#judul').textContent=D.usaha.nama==='Nama Usaha Anda'?'Aplikasi Penjualan':D.usaha.nama;
+ $('#nav').innerHTML=Object.entries(TAB).map(([k,v])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
+ ({ringkasan,toko,jual,biaya,atur})[tab]();
+}
+const tabel=(head,rows)=>rows.length?`<div class="scroll"><table><tr>${head.map(h=>`<th${/Total|Jumlah/.test(h)?' class="r"':''}>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>`:'<p class="mut">Belum ada data.</p>';
+const aksi=(k,id)=>`<button onclick="ubah('${id}')">Ubah</button> <button class="x" onclick="hapus('${k}','${id}')">Hapus</button>`;
+function ubah(id){edit=id;render();scrollTo(0,0)}
+function hapus(k,id){
+ if(k==='toko'&&D.jual.some(j=>j.toko===id))return alert('Toko ini masih punya data penjualan, jadi tidak bisa dihapus.');
+ if(!confirm('Hapus data ini?'))return;
+ D[k]=D[k].filter(x=>x.id!==id);if(edit===id)edit=null;simpan();render()
+}
+function upsert(k,obj){const i=D[k].findIndex(x=>x.id===obj.id);i<0?D[k].push(obj):D[k][i]=obj;edit=null;simpan();render()}
+
+function ringkasan(){
+ const j=D.jual.filter(x=>x.tgl.startsWith(bulan)),b=D.biaya.filter(x=>x.tgl.startsWith(bulan));
+ const tj=j.reduce((a,x)=>a+total(x),0),tb=b.reduce((a,x)=>a+x.jumlah,0);
+ const piutang=D.jual.filter(x=>x.status!=='Lunas').reduce((a,x)=>a+total(x),0);
+ const per={};j.forEach(x=>per[x.toko]=(per[x.toko]||0)+total(x));
+ $('#main').innerHTML=`<div class="card"><label style="max-width:220px">Bulan<input type="month" value="${bulan}" onchange="bulan=this.value||iso().slice(0,7);render()"></label></div>
+ <div class="grid">${[['Penjualan',tj],['Pengeluaran operasional',tb],['Selisih (belum dikurangi modal barang)',tj-tb],['Belum dibayar (semua bulan)',piutang]].map(([n,v])=>`<div class="card"><div class="mut">${n}</div><div class="big">${rp(v)}</div></div>`).join('')}</div>
+ <div class="card"><h2>Penjualan per toko</h2>${tabel(['Toko','Total'],Object.entries(per).sort((a,c)=>c[1]-a[1]).map(([id,v])=>`<tr><td>${esc(namaToko(id))}</td><td class="r">${rp(v)}</td></tr>`))}</div>`;
+}
+
+const f=(n,l,v='',t='text',x='required')=>`<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${x}></label>`;
+const tombol=()=>`<div class="row"><button class="p">${edit?'Simpan perubahan':'Tambah'}</button>${edit?'<button type="button" onclick="edit=null;render()">Batal</button>':''}</div>`;
+const nilai=form=>Object.fromEntries(new FormData(form));
+
+function toko(){
+ const o=D.toko.find(x=>x.id===edit)||{};
+ $('#main').innerHTML=`<form class="card" id="fm"><h2>${edit?'Ubah':'Tambah'} toko</h2><div class="grid">${f('nama','Nama toko',o.nama)}${f('alamat','Alamat',o.alamat,'text','')}${f('telp','Telepon',o.telp,'tel','')}</div>${tombol()}</form>
+ <div class="card"><h2>Daftar toko (${D.toko.length})</h2>${tabel(['Nama','Alamat','Telepon',''],D.toko.map(t=>`<tr><td>${esc(t.nama)}</td><td>${esc(t.alamat)}</td><td>${esc(t.telp)}</td><td>${aksi('toko',t.id)}</td></tr>`))}</div>`;
+ $('#fm').onsubmit=e=>{e.preventDefault();upsert('toko',{id:edit||uid(),...nilai(e.target)})};
+}
+
+function noBaru(){return'INV-'+String(Math.max(0,...D.jual.map(j=>parseInt(j.no.replace(/\D/g,''))||0))+1).padStart(4,'0')}
+const baris=(i={nama:'',qty:1,harga:''})=>`<div class="item"><input class="n" placeholder="Nama barang" value="${esc(i.nama)}" required><input class="q" type="number" min="0.01" step="any" placeholder="Qty" value="${i.qty}" required><input class="h" type="number" min="0" step="any" placeholder="Harga satuan" value="${i.harga}" required><button type="button" class="x" title="Hapus baris" onclick="buang(this)">×</button></div>`;
+function buang(b){if(document.querySelectorAll('.item').length>1){b.parentNode.remove();hitung()}}
+function tambahBaris(){$('#items').insertAdjacentHTML('beforeend',baris());hitung()}
+const ambilItems=()=>[...document.querySelectorAll('.item')].map(r=>({nama:r.querySelector('.n').value,qty:+r.querySelector('.q').value,harga:+r.querySelector('.h').value}));
+function hitung(){$('#tot').textContent=rp(sub({items:ambilItems()})-(+$('[name=diskon]').value||0))}
+
+function jual(){
+ if(!D.toko.length){$('#main').innerHTML='<div class="card">Tambahkan toko dulu di menu Daftar Toko.</div>';return}
+ const o=D.jual.find(x=>x.id===edit)||{no:noBaru(),tgl:iso(),items:[undefined],diskon:0,status:'Lunas'};
+ $('#main').innerHTML=`<form class="card" id="fm"><h2>${edit?'Ubah':'Tambah'} penjualan</h2><div class="grid">${f('no','No. faktur',o.no)}${f('tgl','Tanggal',o.tgl,'date')}
+ <label>Toko<select name="toko">${D.toko.map(t=>`<option value="${t.id}" ${t.id===o.toko?'selected':''}>${esc(t.nama)}</option>`).join('')}</select></label>
+ <label>Status<select name="status">${['Lunas','Belum lunas'].map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></label></div>
+ <p class="mut">Barang: nama, jumlah (qty), harga satuan</p><div id="items">${o.items.map(i=>baris(i)).join('')}</div>
+ <button type="button" onclick="tambahBaris()">+ Tambah barang</button>
+ <div class="grid" style="margin-top:10px">${f('diskon','Diskon (Rp)',o.diskon,'number','min="0"')}<div><div class="mut">Total</div><div class="big" id="tot"></div></div></div>${tombol()}</form>
+ <div class="card"><h2>Data penjualan</h2>${tabel(['No. faktur','Tanggal','Toko','Status','Total',''],[...D.jual].sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no.localeCompare(a.no)).map(j=>`<tr><td>${esc(j.no)}</td><td>${tgl(j.tgl)}</td><td>${esc(namaToko(j.toko))}</td><td>${j.status}</td><td class="r">${rp(total(j))}</td><td><button class="p" onclick="cetak('${j.id}')">Faktur</button> ${aksi('jual',j.id)}</td></tr>`))}</div>`;
+ $('#fm').oninput=hitung;hitung();
+ $('#fm').onsubmit=e=>{e.preventDefault();const v=nilai(e.target),id=edit||uid(),items=ambilItems(),diskon=+v.diskon||0;
+  if(D.jual.some(j=>j.no===v.no&&j.id!==id))return alert('No. faktur sudah dipakai.');
+  if(diskon>sub({items}))return alert('Diskon lebih besar dari jumlah belanja.');
+  upsert('jual',{id,no:v.no,tgl:v.tgl,toko:v.toko,status:v.status,diskon,items})};
+}
+
+function biaya(){
+ const o=D.biaya.find(x=>x.id===edit)||{tgl:iso()};
+ $('#main').innerHTML=`<form class="card" id="fm"><h2>${edit?'Ubah':'Tambah'} pengeluaran</h2><div class="grid">${f('tgl','Tanggal',o.tgl,'date')}
+ <label>Kategori<select name="kategori">${['Transportasi','Gaji','Listrik & air','Sewa','Perlengkapan','Lain-lain'].map(k=>`<option ${k===o.kategori?'selected':''}>${esc(k)}</option>`).join('')}</select></label>${f('ket','Keterangan',o.ket)}${f('jumlah','Jumlah (Rp)',o.jumlah,'number','min="0" required')}</div>${tombol()}</form>
+ <div class="card"><h2>Pengeluaran operasional</h2>${tabel(['Tanggal','Kategori','Keterangan','Jumlah',''],[...D.biaya].sort((a,b)=>b.tgl.localeCompare(a.tgl)).map(b=>`<tr><td>${tgl(b.tgl)}</td><td>${esc(b.kategori)}</td><td>${esc(b.ket)}</td><td class="r">${rp(b.jumlah)}</td><td>${aksi('biaya',b.id)}</td></tr>`))}</div>`;
+ $('#fm').onsubmit=e=>{e.preventDefault();const v=nilai(e.target);upsert('biaya',{id:edit||uid(),...v,jumlah:+v.jumlah})};
+}
+
+function atur(){
+ $('#main').innerHTML=`<form class="card" id="fm"><h2>Identitas usaha (tampil di faktur)</h2><div class="grid">${f('nama','Nama usaha',D.usaha.nama)}${f('alamat','Alamat',D.usaha.alamat,'text','')}${f('telp','Telepon',D.usaha.telp,'text','')}</div><div class="row"><button class="p">Simpan</button></div></form>
+ <div class="card"><h2>Cadangan data</h2><p class="mut">Data tersimpan di browser perangkat ini. Unduh cadangan secara rutin.</p><div class="row"><button onclick="unduh()">Unduh cadangan</button><label>Pulihkan dari cadangan<input type="file" accept=".json" onchange="pulihkan(this.files[0])"></label></div></div>
+ <div class="card"><h2>Mulai dari kosong</h2><p class="mut">Menghapus semua toko, penjualan, dan pengeluaran, termasuk data contoh.</p><button class="x" onclick="kosongkan()">Hapus semua data</button></div>`;
+ $('#fm').onsubmit=e=>{e.preventDefault();D.usaha=nilai(e.target);simpan();render();alert('Tersimpan.')};
+}
+function unduh(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='cadangan-penjualan-'+iso()+'.json';a.click()}
+async function pulihkan(file){
+ try{const x=JSON.parse(await file.text());if(!x.usaha||![x.toko,x.jual,x.biaya].every(Array.isArray))throw 0;
+  if(!confirm('Ganti semua data sekarang dengan isi cadangan?'))return;D=x;simpan();go('ringkasan')}
+ catch(e){alert('File cadangan tidak valid.')}
+}
+function kosongkan(){if(confirm('Yakin hapus semua data?')){D.toko=[];D.jual=[];D.biaya=[];simpan();go('toko')}}
+
+function cetak(id){
+ const j=D.jual.find(x=>x.id===id),t=D.toko.find(x=>x.id===j.toko)||{},u=D.usaha;
+ $('#faktur').innerHTML=`<div><div class="row noprint" style="margin:0 0 10px"><button class="p" onclick="print()">Cetak / Simpan PDF</button><button onclick="$('#faktur').className=''">Tutup</button></div>
+ <div class="inv"><div class="top"><div><h2>${esc(u.nama)}</h2>${esc(u.alamat)}<br>${esc(u.telp)}</div><div><h2>FAKTUR PENJUALAN</h2>No: ${esc(j.no)}<br>Tanggal: ${tgl(j.tgl)}<br>Status: ${j.status}</div></div>
+ <p><b>Kepada:</b> ${esc(t.nama||'-')}<br>${esc(t.alamat)}<br>${esc(t.telp)}</p>
+ <table><tr><th>No</th><th>Barang</th><th class="r">Qty</th><th class="r">Harga</th><th class="r">Jumlah</th></tr>${j.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.nama)}</td><td class="r">${i.qty.toLocaleString('id-ID')}</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(i.qty*i.harga)}</td></tr>`).join('')}
+ <tr><td colspan="4" class="r">Subtotal</td><td class="r">${rp(sub(j))}</td></tr><tr><td colspan="4" class="r">Diskon</td><td class="r">${rp(j.diskon)}</td></tr><tr><td colspan="4" class="r"><b>TOTAL</b></td><td class="r"><b>${rp(total(j))}</b></td></tr></table>
+ <div class="ttd"><div>Penerima</div><div>Hormat kami</div></div></div></div>`;
+ $('#faktur').className='on';
+}
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script>
+</body>
+</html>
